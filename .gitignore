@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.DS_Store
+# Never commit real money data
+private/
+/plan.json
+/week*.json
+/report*.json
+/weekly.html

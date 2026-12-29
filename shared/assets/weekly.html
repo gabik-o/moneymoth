@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MoneyMoth weekly</title>
+<meta name="claude:search" content="A private weekly money report, swiped through as five or six full-screen colour cards. It shows spending against a weekly limit, the change from last week, what moved, one concern, upcoming life changes and one thing to do. Earlier weeks can be picked from a menu. Bold type with a small moth.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Darker+Grotesque:wght@600;700;900&display=swap">
+<style>
+/* One loud colour pair per card, the same in light and dark. */
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#12351f;font:600 21px/1.25 "Darker Grotesque",system-ui,sans-serif}
+button,select{font:inherit;color:inherit;border:0;background:none;min-height:44px;cursor:pointer}
+:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+h2,p,ul{margin:0;padding:0;list-style:none}
+#top{position:fixed;z-index:3;inset:0 0 auto;max-width:512px;margin:auto;padding:calc(10px + env(safe-area-inset-top,0px)) 20px 0;color:var(--i)}
+#segs{display:flex;gap:4px}
+#segs i{flex:1;height:4px;border-radius:2px;background:currentColor;opacity:.25}
+#segs i.d{opacity:1}
+#top label{display:flex;justify-content:space-between;align-items:center;font-size:18px}
+#pick option{color:#111;background:#fff}
+#deck{height:calc(100% - 78px - env(safe-area-inset-bottom,0px));display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}
+#deck::-webkit-scrollbar{display:none}
+.pg{flex:0 0 100%;height:100%;overflow-y:auto;overflow-x:hidden;scroll-snap-align:start;scroll-snap-stop:always;background:var(--b);color:var(--i)}
+.in{min-height:100%;max-width:480px;margin:auto;display:flex;flex-direction:column;gap:14px;padding:calc(88px + env(safe-area-inset-top,0px)) 24px 18px}
+h2{font-weight:900;font-size:clamp(44px,13vw,64px);line-height:.88;letter-spacing:-.02em;text-wrap:balance}
+.big{font-weight:900;font-size:clamp(88px,29vw,140px);line-height:.74;letter-spacing:-.04em;font-variant-numeric:tabular-nums;padding:6px 0 10px}
+.big.long{font-size:clamp(66px,21vw,104px)}
+.push{margin-top:auto}
+.sm{font-size:18px;line-height:1.2}
+.track{position:relative;height:30px;border-radius:15px;background:var(--t);overflow:hidden}
+.track b{display:block;height:100%;border-radius:15px;background:var(--a);width:var(--w)}
+.row{display:grid;gap:5px}
+.row span{display:flex;justify-content:space-between;gap:12px}
+.stale{border:2px solid currentColor;border-radius:14px;padding:10px 14px;font-size:18px}
+.steps li{padding:12px 0;border-top:2px solid var(--t)}
+.steps small{display:block;font-size:17px}
+#nav{position:fixed;z-index:3;inset:auto 0 0;max-width:512px;margin:auto;padding:12px 20px calc(16px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:center;color:var(--i)}
+#nav button{background:var(--i);color:var(--b);width:58px;height:50px;border-radius:25px;display:grid;place-items:center}
+#nav button:disabled{opacity:.25}
+svg{display:block}
+#nav svg{width:22px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.moth{width:120px;align-self:flex-end}
+.moth g{animation:fly 5s ease-in-out infinite}
+@keyframes fly{50%{transform:translate(-14px,-10px) rotate(8deg)}}
+@media(max-height:620px){.moth{display:none}.big{font-size:84px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header id="top"><div id="segs" aria-hidden="true"></div>
+<label><span id="who">Your week</span><select id="pick" aria-label="Choose a week"></select></label></header>
+<main id="deck" tabindex="0" aria-label="Weekly money report, swipe through cards"></main>
+<nav id="nav" aria-label="Cards"><button id="prev" aria-label="Previous card"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="pos"></span><button id="next" aria-label="Next card"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></nav>
+<script type="application/json" id="data">__MOTH_DATA__</script>
+<script>
+(() => {
+const $ = id => document.getElementById(id), deck = $('deck');
+const usd = n => (n < 0 ? '-' : '') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+// Text always goes in with textContent, so shop names can never become markup.
+const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; for (const k of kids) if (k != null) n.append(k); return n; };
+const bar = (part, whole, name) => { const t = el('div', 'track', el('b')); t.style.setProperty('--w', Math.max(2, Math.min(100, whole > 0 ? part / whole * 100 : 0)) + '%'); t.setAttribute('role', 'img'); t.setAttribute('aria-label', name); return t; };
+const row = (left, right, part, whole, colour) => { const b = bar(part, whole, left + ' ' + right); if (colour) b.style.setProperty('--a', colour); return el('div', 'row', el('span', '', el('span', '', left), el('span', '', right)), b); };
+const MOTH = '<svg class="moth" viewBox="130 0 140 90" aria-hidden="true"><g style="transform-origin:200px 45px"><path d="M196 44C160 2 128 22 140 50c8 18 40 16 56 4z" fill="#ffd02e"/><path d="M204 44C240 2 272 22 260 50c-8 18-40 16-56 4z" fill="#ffe27a"/><path d="M200 32c7 0 8 34 0 42-8-8-7-42 0-42z" fill="#fff"/><path d="M198 34c-4-10-10-14-16-14M202 34c4-10 10-14 16-14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></g></svg>';
+const card = (b, i, a, t, ...kids) => { const p = el('section', 'pg', el('div', 'in', ...kids)); p.dataset.b = b; p.dataset.i = i; for (const [k, v] of [['--b', b], ['--i', i], ['--a', a], ['--t', t]]) p.style.setProperty(k, v); return p; };
+
+function draw(r) {
+  const out = [], over = r.level === 'over', extra = [];
+  if (r.one_off.length) extra.push(usd(r.one_off.reduce((s, o) => s + o.amount, 0)) + ' of one-offs');
+  if (r.sent) extra.push(usd(r.sent) + ' sent to people');
+  const moth = document.createElement('template'); moth.innerHTML = MOTH;
+  out.push(card(over ? '#5e1b2c' : '#12351f', '#ffffff', over ? '#ffd02e' : '#c9f04d', over ? '#8c2a3c' : '#2f5a3d',
+    r.stale.length ? el('p', 'stale', 'This may be low. ' + r.stale.map(s => s.name + ' last updated ' + s.last).join(', ') + '.') : null,
+    el('p', '', 'You spent'), el('p', 'big' + (usd(r.spent).length > 5 ? ' long' : ''), usd(r.spent)),
+    el('p', '', 'of a ' + usd(r.limit) + ' weekly limit'), bar(r.spent, Math.max(r.limit, r.spent), usd(r.spent) + ' of ' + usd(r.limit)),
+    extra.length ? el('p', 'sm', 'Not counted: ' + extra.join(' and ')) : null,
+    el('p', 'push', r.line), moth.content));
+  if (r.last != null) {
+    const d = r.spent - r.last, top = Math.max(r.spent, r.last, r.limit);
+    out.push(card('#ffd02e', '#240a1f', '#240a1f', '#e8b800', el('p', '', 'Against last week'),
+      el('h2', '', Math.abs(d) < 1 ? 'Exactly the same' : usd(Math.abs(d)) + (d < 0 ? ' less' : ' more')),
+      el('div', 'push'), row('This week', usd(r.spent), r.spent, top), row('Last week', usd(r.last), r.last, top, '#a8480f'), row('Limit', usd(r.limit), r.limit, top, '#7a6000')));
+  }
+  if (r.moves.length) {
+    const most = Math.max(...r.moves.map(m => Math.abs(m.change)));
+    out.push(card('#2b1160', '#ffffff', '#c9f04d', '#43277f', el('p', '', 'Against your usual week'), el('h2', '', 'What moved'), el('div', 'push'),
+      ...r.moves.map(m => row(cap(m.name), usd(m.now) + ', ' + (m.change < 0 ? 'down ' : 'up ') + usd(Math.abs(m.change)), Math.abs(m.change), most, m.change < 0 ? '#c9f04d' : '#ff8fbb'))));
+  }
+  const c = r.concern;
+  out.push(card('#ffe3dc', '#2b0014', '#c2320f', '#f7c3b6', el('p', '', c.kind === 'clear' ? 'All clear' : 'Watch out'), el('h2', '', c.title), el('p', '', c.text),
+    el('ul', 'steps push', ...(c.kind === 'bills' ? r.bills : []).map(b => el('li', '', el('span', '', b.name + ', ' + usd(b.amount)), el('small', '', new Date(b.date + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })))))));
+  if (r.event) {
+    const e = r.event;
+    out.push(card('#0d3b66', '#ffffff', '#ffd02e', '#2c5f8f', el('p', '', 'Coming up'), el('h2', '', e.name + (e.days > 0 ? ' in ' + e.days + ' days' : e.days === 0 ? ' is today' : ' has happened')),
+      el('ul', 'steps push', ...e.next.map(s => el('li', '', el('span', '', s.do), el('small', '', (s.late ? 'Was due ' : 'By ') + s.by)))),
+      e.left > e.next.length ? el('p', 'sm', (e.left - e.next.length) + ' more after that') : null));
+  }
+  out.push(card('#c9f04d', '#03211f', '#03211f', '#a8cc2f', el('p', '', 'Your one move'), el('h2', '', r.move.title), el('p', '', r.move.text), r.move_note ? el('p', 'sm push', r.move_note) : null));
+  deck.replaceChildren(...out); deck.scrollLeft = 0;
+  $('segs').replaceChildren(...out.map(() => el('i'))); mark();
+}
+let at = 0;
+const mark = () => {
+  const p = deck.children; if (!p.length) return;
+  at = Math.max(0, Math.min(p.length - 1, Math.round(deck.scrollLeft / (deck.clientWidth || 1))));
+  for (const n of [$('top'), $('nav')]) { n.style.setProperty('--b', p[at].dataset.b); n.style.setProperty('--i', p[at].dataset.i); }
+  document.body.style.background = p[at].dataset.b;
+  [...$('segs').children].forEach((s, i) => s.classList.toggle('d', i <= at));
+  $('pos').textContent = (at + 1) + ' of ' + p.length; $('prev').disabled = !at; $('next').disabled = at === p.length - 1;
+};
+const go = n => deck.scrollTo({ left: (at + n) * deck.clientWidth, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+$('prev').onclick = () => go(-1); $('next').onclick = () => go(1);
+deck.addEventListener('scroll', mark, { passive: true }); addEventListener('resize', mark);
+addEventListener('keydown', e => { if (e.target.tagName !== 'SELECT') { if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); } });
+
+let weeks = [];
+function show(list) {
+  weeks = list.sort((a, b) => b.week_end.localeCompare(a.week_end));
+  $('pick').replaceChildren(...weeks.map((w, i) => { const o = el('option', '', w.label); o.value = i; return o; }));
+  draw(weeks[0]);
+}
+$('pick').onchange = e => draw(weeks[e.target.value]);
+const built = JSON.parse($('data').textContent);
+show([built]);
+// Later weeks live in the page's own private storage, so a run never rewrites the page.
+(async () => {
+  try {
+    const db = window.claude && await window.claude.use('db'); if (!db) return;
+    const snap = await db.collection('weeks').orderBy('week_end', 'desc').limit(26).get();
+    const saved = snap.docs.map(d => d.data()).filter(w => w && w.week_end && w.concern);
+    if (saved.length) show([...saved, built].filter((w, i, all) => all.findIndex(x => x.week_end === w.week_end) === i));
+  } catch (e) { /* the built-in week is already on screen */ }
+})();
+})();
+</script>
+</body>
+</html>

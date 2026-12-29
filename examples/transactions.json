@@ -1,0 +1,15 @@
+{"transactions": [
+ {"id": "1", "date": "2027-01-04", "amount": -300, "merchant": "Online transfer", "category": "Cash & ATM", "account_id": "a1"},
+ {"id": "2", "date": "2027-01-05", "amount": 300, "merchant": "Online transfer", "category": "Other Income", "account_id": "a4"},
+ {"id": "3", "date": "2027-01-06", "amount": -150, "merchant": "Maple Bank", "category": "Transfer", "account_id": "a1"},
+ {"id": "4", "date": "2027-01-06", "amount": 150, "merchant": "Payment received", "category": "Other Income", "account_id": "a2"},
+ {"id": "5", "date": "2027-01-10", "amount": -41.2, "merchant": "Maple Bank", "category": "Interest", "account_id": "a2"},
+ {"id": "6", "date": "2027-01-11", "amount": -62, "merchant": "Corner Grocer", "category": "Shopping", "account_id": "a2"},
+ {"id": "7", "date": "2027-01-12", "amount": -18, "merchant": "Noodle Bar", "category": "Restaurants & Bars", "account_id": "a2"},
+ {"id": "8", "date": "2027-01-12", "amount": -18, "merchant": "Noodle Bar", "category": "Restaurants & Bars", "account_id": "a2"},
+ {"id": "9", "date": "2027-01-13", "amount": -22, "merchant": "Noodle Bar", "category": "Restaurants & Bars", "account_id": "a2"},
+ {"id": "10", "date": "2027-01-14", "amount": -25, "merchant": "Noodle Bar", "category": "Groceries", "account_id": "a2"},
+ {"id": "11", "date": "2027-01-15", "amount": -900, "merchant": "Bank", "category": "Financial Fees", "account_id": "a1"},
+ {"id": "12", "date": "2027-01-15", "amount": -80, "merchant": "Hydro", "category": "Gas & Electric", "account_id": "a3"},
+ {"id": "13", "date": "2027-01-16", "amount": -12, "merchant": "Cafe", "category": "Coffee Shops", "account_id": "a2", "pending": true}
+]}

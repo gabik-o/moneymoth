@@ -1,0 +1,14 @@
+{
+  "name": "moneymoth",
+  "description": "MoneyMoth: tidy, budget, pay off debt and get a visual weekly money report.",
+  "owner": {
+    "name": "Gabriel Okoye"
+  },
+  "plugins": [
+    {
+      "name": "moneymoth",
+      "source": "./",
+      "description": "Tidy, budget, pay off debt and get a visual weekly money report."
+    }
+  ]
+}

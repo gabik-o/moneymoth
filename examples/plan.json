@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "note": "Invented person, invented numbers.",
+  "country": "CA",
+  "currency": "CAD",
+  "tone": "gentle",
+  "income_month": 4600,
+  "weekly_limit": 380,
+  "debt_payment": 500,
+  "target_debt": "Maple Card",
+  "cash": 1900,
+  "keep_in_account": 200,
+  "accounts": {
+    "a1": {"name": "Everyday", "job": "cash"},
+    "a2": {"name": "Maple Card", "job": "card"},
+    "a3": {"name": "House account", "job": "shared", "count": false},
+    "a4": {"name": "TFSA", "job": "savings"}
+  },
+  "categories": {"Mum": "gifts"},
+  "shops": {"Corner Grocer": "Groceries"},
+  "debts": [
+    {"name": "Maple Card", "balance": 2400, "rate": 21, "min": 75},
+    {"name": "Store Card", "balance": 600, "rate": 29, "min": 25},
+    {"name": "Car loan", "balance": 9000, "rate": 7, "min": 260, "in_loans": true}
+  ],
+  "bills": [
+    {"name": "Rent", "amount": 1650, "next": "2027-02-01", "every": "month"},
+    {"name": "Phone", "amount": 65, "next": "2027-01-27", "every": "month"},
+    {"name": "Car loan", "amount": 120, "next": "2027-01-29", "every": "2 weeks"}
+  ],
+  "events": [
+    {
+      "name": "New job", "date": "2027-03-01", "prepare_days": 60,
+      "steps": [
+        {"do": "Ask when the first pay lands", "by": "2027-02-05", "done": false},
+        {"do": "Set aside one month of bills for the pay gap", "by": "2027-02-20", "done": false}
+      ]
+    }
+  ]
+}

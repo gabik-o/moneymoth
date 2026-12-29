@@ -1,0 +1,12 @@
+{
+  "week_start": "2027-01-17",
+  "week_end": "2027-01-23",
+  "cash": 2150,
+  "accounts": [{"name": "Everyday", "last_synced": "2027-01-23"}, {"name": "Maple Card", "last_synced": "2027-01-22"}],
+  "totals": {"Groceries": -92, "Restaurants & Bars": -64, "Coffee Shops": -14, "Taxi & Ride Shares": -38, "Gas": -45, "Shopping": -27, "Entertainment & Recreation": -30, "Travel & Vacation": -120, "Auto Payment": -120},
+  "history": [
+    {"week_start": "2026-12-27", "totals": {"Groceries": -120, "Restaurants & Bars": -150, "Taxi & Ride Shares": -20, "Gas": -50, "Shopping": -80, "Entertainment & Recreation": -40}},
+    {"week_start": "2027-01-03", "totals": {"Groceries": -95, "Restaurants & Bars": -130, "Taxi & Ride Shares": -25, "Gas": -40, "Shopping": -60, "Entertainment & Recreation": -30}},
+    {"week_start": "2027-01-10", "totals": {"Groceries": -110, "Restaurants & Bars": -178, "Taxi & Ride Shares": -20, "Gas": -45, "Shopping": -85, "Entertainment & Recreation": -30}}
+  ]
+}
