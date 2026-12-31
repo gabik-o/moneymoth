@@ -8,6 +8,7 @@ USES = {
     "budget": ["scripts/moth.py", "references/framework.md", "references/life-changes.md"],
     "debt": ["scripts/moth.py"],
     "check-in": ["scripts/moth.py", "references/monarch.md", "references/plan.md", "assets/weekly.html"],
+    "wrapped": ["scripts/moth.py", "references/monarch.md", "references/wrapped.md", "assets/wrapped.html"],
 }
 for skill, files in USES.items():
     for f in files:

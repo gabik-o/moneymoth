@@ -13,6 +13,7 @@ One small JSON file per person. `examples/plan.json` in the repository is a full
 | `categories` | App category → MoneyMoth group, only where the default is wrong |
 | `shops` | Shop → category, for shops already decided |
 | `debts` | `name`, `balance`, `rate` in % (required), `min`, and `currency` if foreign. Add `"in_loans": true` when its payment already shows in the app's loan category |
+| `private_shops` | Shops never to name on a wrapped page |
 | `target_debt`, `debt_payment` | The one debt in focus, and the monthly total for all debts |
 | `bills` | `name`, `amount`, `next` date, `every` (`week`, `2 weeks`, `month`, `quarter`, `year`, `once`), optional `until` and `currency` |
 | `keep_in_account` | Cushion to leave in the bill-paying account |

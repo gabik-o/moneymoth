@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- New wrapped skill: one swipeable story for a month or a year, made as a private page and a share-safe page with no amounts
+- Reads Monarch's answers as they come, joins pages, and stops if one is missing
+
 ## 0.1.1
 
 Safer advice and sums:

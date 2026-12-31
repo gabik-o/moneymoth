@@ -8,6 +8,7 @@ always gives the same answer.
   moth.py budget PLAN.json TOTALS.json [--months N]
   moth.py debt   PLAN.json [--pay N]
   moth.py week   PLAN.json WEEK.json --out REPORT.json
+  moth.py wrapped PLAN.json DETAILS.json TXNS.json [TXNS.json ...] --out FULL.json [--safe-out SAFE.json]
   moth.py page   REPORT.json TEMPLATE.html --out PAGE.html
 """
 import argparse
@@ -15,6 +16,7 @@ import calendar
 import collections
 import datetime as dt
 import json
+import re
 import sys
 
 # ---------------------------------------------------------------- categories
@@ -90,6 +92,11 @@ def load(path):
         raise MothError(f"Can't open {path}: {e.strerror}")
 
 
+def save(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+
+
 def convert(amount, currency, plan):
     """Never add dollars of two countries together. No rate means stop."""
     home = plan.get("currency", "USD")
@@ -113,8 +120,29 @@ def costly_debt(plan):
 
 
 # --------------------------------------------------------------------- tidy
+def unwrap(raw):
+    """Connectors may put their answer inside {'result': '...'} as text."""
+    while isinstance(raw, dict) and "transactions" not in raw and "result" in raw:
+        raw = json.loads(raw["result"]) if isinstance(raw["result"], str) else raw["result"]
+    return raw
+
+
+def join_pages(pages):
+    """Join pages of one search, drop overlaps, and stop if any are missing."""
+    rows, expected = {}, 0
+    for raw in map(unwrap, pages):
+        if isinstance(raw, dict):
+            expected = max(expected, int(raw.get("transaction_count") or 0))
+        for t in transactions(raw):
+            rows[t["id"]] = t
+    if len(rows) < expected:
+        raise MothError(f"Only {len(rows)} of {expected} transactions were loaded. Fetch the remaining pages first.")
+    return list(rows.values())
+
+
 def transactions(raw):
     """Accept a connector's answer ({'transactions': [...]}) or a plain list."""
+    raw = unwrap(raw)
     rows = raw.get("transactions", []) if isinstance(raw, dict) else raw
     out = []
     for r in rows:
@@ -488,6 +516,240 @@ def week(plan, data):
     }
 
 
+# ------------------------------------------------------------------ wrapped
+WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+DELIVERY = ("uber eats", "ubereats", "doordash", "skipthedishes", "skip the dishes", "grubhub", "postmates", "deliveroo")
+HABITS = ("eating out", "rides", "shopping", "fun")
+SAFE_CARDS = ("cover", "count", "shops", "food", "clock", "type", "end")
+TYPES = {
+    "eating out": ("The Table Regular", "Menus fear you. Kitchens thank you."),
+    "groceries": ("The Home Chef", "Your fridge is the busiest place in town."),
+    "rides": ("The Back Seat Boss", "If it moves, you ride in it."),
+    "gas and parking": ("The Road Tripper", "The car eats first."),
+    "shopping": ("The Cart Filler", "Checkout knows your name."),
+    "fun": ("The Front Row", "You paid for the memories. Good seats, too."),
+    "fitness": ("The Early Riser", "Your sneakers are earning their keep."),
+    "personal": ("The Self-Care Pro", "Looking after yourself, one visit at a time."),
+    "travel": ("The Window Seat", "Home is where the suitcase is."),
+    "gifts": ("The Generous One", "Other people had a great time too."),
+    "cash": ("The Cash Ghost", "Where did it go? Nobody knows."),
+}
+HEADS = {
+    "gentle": {"cover": "Your money, wrapped", "count": "You were busy", "shops": "Your top shops", "cats": "Where it all went",
+               "food_out": "Other people did most of the cooking", "food_in": "Your kitchen did the work", "day": "Your biggest day",
+               "clock": "{day}s are your day", "moves": "What changed", "interest": "The price of paying later",
+               "stand": "Where you're standing", "moments": "Look what it bought", "end": "That's {title}. Breathe."},
+    "roast": {"cover": "You had money. Briefly.", "count": "Your card needs a nap", "shops": "They know your name", "cats": "The scene of the crime",
+              "food_out": "Your stove filed a missing person report", "food_in": "Your stove is exhausted", "day": "One day did real damage",
+              "clock": "{day}s should be taxed separately", "moves": "Plot twists", "interest": "The price of paying later",
+              "stand": "Where you're standing", "moments": "But look what it bought", "end": "That's {title}. Breathe."},
+}
+
+
+def period_dates(period):
+    m = re.fullmatch(r"(\d{4})(?:-(0[1-9]|1[0-2]))?", str(period or ""))
+    if not m:
+        raise MothError("Wrapped needs a period: a year such as 2026, or a month such as 2026-12.")
+    y = int(m[1])
+    if m[2]:
+        n = int(m[2])
+        start = dt.date(y, n, 1)
+        before = start - dt.timedelta(1)
+        return "month", start, dt.date(y, n, calendar.monthrange(y, n)[1]), f"{start:%B %Y}", f"{before:%B %Y}"
+    return "year", dt.date(y, 1, 1), dt.date(y, 12, 31), str(y), str(y - 1)
+
+
+def wrapped(plan, details, txns, safe=False):
+    """The story of a month or a year, as cards. safe=True builds one with no amounts at all."""
+    kind, start, last_day, title, before = period_dates(details.get("period"))
+    end = day(details["through"]) if details.get("through") else last_day
+    if not start <= end <= last_day:
+        raise MothError(f"'through' has to be a date inside {title}.")
+    partial = end < last_day
+    accounts = plan.get("accounts", {})
+    span = [t for t in txns if start <= day(t["date"]) <= end]
+    rows = []
+    for t in span:
+        account = accounts.get(t["account"], {})
+        if t["pending"] or not account.get("count", True):
+            continue
+        rows.append(dict(t, day=day(t["date"]), group=bucket(t["category"], plan),
+                         home=convert(t["amount"], t["currency"] or account.get("currency"), plan)))
+    spend = [t for t in rows if t["group"] not in MOVES]
+    charges = [t for t in spend if t["home"] < 0]
+    if not charges:
+        raise MothError(f"No spending found in {title}.")
+
+    private = {x.lower() for x in plan.get("private_shops", [])}
+    namable = [t for t in spend if t["group"] in LIVING + ONE_OFF and t["group"] != "health"
+               and t["category"].lower() != "charity" and t["shop"].lower() not in private]
+    total = lambda some: -sum(t["home"] for t in some)
+    group = collections.Counter()
+    for t in spend:
+        group[t["group"]] -= t["home"]
+    spent = total(spend)
+    income = sum(t["home"] for t in rows if t["group"] == "income")
+    heads = HEADS.get(plan.get("tone", "gentle"), HEADS["gentle"])
+    cards = []
+
+    def add(name, head=None, **data):
+        own = (details.get("lines") or {}).get(name)
+        if safe and own and re.search(r"[\d$€£¥]|dollar|buck|cent\b|cents\b", own, re.I):
+            own = None  # a share-safe page must never carry an amount
+        cards.append(dict({"type": name, "head": own or head or heads[name]}, **data))
+
+    # 1. cover, with anything missing said first
+    gaps = [f"{a['name']} last updated {pretty(day(a['last_synced'])) if a.get('last_synced') else 'never'}"
+            for a in details.get("accounts", []) if a.get("needs_reconnect") or not a.get("last_synced") or day(a["last_synced"]) < end]
+    gaps += details.get("gaps", [])
+    if kind == "year":
+        active = {t["day"].month for t in charges}
+        quiet = [calendar.month_name[m] for m in range(1, end.month + 1) if m not in active]
+        if quiet:
+            gaps.append("No spending in " + (", ".join(quiet[:2]) + f" and {len(quiet) - 2} more months" if len(quiet) > 3 else ", ".join(quiet)))
+    if safe and gaps:
+        gaps = ["Some data is missing"]
+    add("cover", text=f"{details['name']}'s {title}" if details.get("name") else title, gaps=gaps)
+
+    # 2. how many
+    days = (end - start).days + 1
+    per_day = collections.Counter(t["day"] for t in charges)
+    busy, most = min(per_day.items(), key=lambda x: (-x[1], x[0]))
+    add("count", n=len(charges), per_day=round(len(charges) / days, 1), busiest={"date": f"{busy:%A, %B} {busy.day}", "n": most})
+
+    # 3. top shops, by visits
+    shops = collections.defaultdict(lambda: [0, 0.0])
+    for t in namable:
+        shops[t["shop"]][0] += t["home"] < 0
+        shops[t["shop"]][1] -= t["home"]
+    top = sorted(((n, a, s) for s, (n, a) in shops.items() if n), key=lambda x: (-x[0], -x[1], x[2]))[:5]
+    if top:
+        add("shops", shops=[dict({"name": s, "times": n}, **({} if safe else {"spent": round(a)})) for n, a, s in top])
+
+    # 4. every group
+    if not safe:
+        ranked = [(g, a) for g, a in group.most_common() if round(a) > 0]
+        rest = spent - sum(a for _, a in ranked[:7])
+        parts = [{"name": g, "amount": round(a)} for g, a in ranked[:7]] + ([{"name": "everything else", "amount": round(rest)}] if round(rest) > 0 else [])
+        add("cats", total=round(spent), parts=parts)
+
+    # 5. food
+    food = [t for t in spend if t["group"] in ("eating out", "groceries")]
+    ordered = [t for t in food if any(w in t["shop"].lower() for w in DELIVERY)]
+    split = [("Eating out", total(t for t in food if t["group"] == "eating out" and t not in ordered)), ("Delivery", total(ordered)),
+             ("Groceries", total(t for t in food if t["group"] == "groceries" and t not in ordered))]
+    split = [(n, a) for n, a in split if a > 0]
+    if len(split) > 1:
+        whole, parts, left = sum(a for _, a in split), [], 100
+        for i, (n, a) in enumerate(split):
+            share = left if i == len(split) - 1 else round(100 * a / whole)
+            left -= share
+            parts.append(dict({"name": n, "share": share}, **({} if safe else {"amount": round(a)})))
+        cooked = dict(split).get("Groceries", 0) >= whole / 2
+        add("food", heads["food_in" if cooked else "food_out"], parts=parts)
+
+    # 6. the biggest day, bills and private shops aside
+    if not safe:
+        by_day = collections.defaultdict(list)
+        for t in namable:
+            if t["home"] < 0:
+                by_day[t["day"]].append(t)
+        if by_day:
+            big = min(by_day, key=lambda d: (-total(by_day[d]), d))
+            items = collections.Counter()
+            for t in by_day[big]:
+                items[t["shop"]] -= t["home"]
+            shown = items.most_common(4)
+            other = total(by_day[big]) - sum(a for _, a in shown)
+            add("day", date=f"{big:%A, %B} {big.day}", total=round(total(by_day[big])),
+                items=[{"name": n, "amount": round(a)} for n, a in shown] + ([{"name": "and more", "amount": round(other)}] if round(other) > 0 else []))
+
+    # 7. favourite weekday: average per Friday, not total, because a month has uneven weekdays
+    calendar_days = [start + dt.timedelta(i) for i in range(days)]
+    seen = collections.Counter(d.weekday() for d in calendar_days)
+    hits = collections.Counter(t["day"].weekday() for t in charges)
+    fav = min(seen, key=lambda w: (-hits[w] / seen[w], w))
+    if kind == "month":
+        cells = [per_day[d] for d in calendar_days]
+    else:
+        cells = [[0] * 7 for _ in range(end.month)]
+        for t in charges:
+            cells[t["day"].month - 1][t["day"].weekday()] += 1
+    add("clock", heads["clock"].format(day=WEEKDAYS[fav]), day=WEEKDAYS[fav], share=round(100 * hits[fav] / len(charges)), grid=kind, first=start.weekday(), cells=cells)
+
+    if not safe:
+        # 8. in and out
+        if income > 0:
+            slots = range(1, end.month + 1) if kind == "year" else range((end.day - 1) // 7 + 1)
+            slot = (lambda d: d.month) if kind == "year" else (lambda d: (d.day - 1) // 7)
+            bars = [{"label": calendar.month_abbr[k] if kind == "year" else f"{k * 7 + 1} to {min(k * 7 + 7, end.day)}",
+                     "in": round(sum(t["home"] for t in rows if t["group"] == "income" and slot(t["day"]) == k)),
+                     "out": round(total(t for t in spend if slot(t["day"]) == k))} for k in slots]
+            gap = income - spent
+            add("flow", f"${money(gap)} stayed with you" if gap >= 0 else f"${money(-gap)} more went out than came in",
+                **{"in": round(income), "out": round(spent), "bars": bars})
+        # 9. against the period before, only when both are complete
+        prev = (details.get("previous") or {}).get("totals")
+        if prev and not partial:
+            was = group_totals(prev, plan)
+            names = [g for g in set(group) | set(was) if g not in MOVES]
+            moves = [{"name": g, "now": round(group.get(g, 0)), "was": round(was.get(g, 0)), "change": round(group.get(g, 0)) - round(was.get(g, 0))} for g in names]
+            moves = sorted((m for m in moves if abs(m["change"]) >= 10), key=lambda m: (-abs(m["change"]), m["name"]))[:3]
+            if moves:
+                add("moves", before=before, moves=moves, was_total=round(sum(was.get(g, 0) for g in names)), now_total=round(spent))
+        # 10. interest and fees
+        cost = group.get("card interest", 0) + group.get("fees", 0)
+        if round(cost) > 0:
+            add("interest", total=round(cost), interest=round(group.get("card interest", 0)), fees=round(group.get("fees", 0)))
+        # 11. balances, if given
+        lists = {k: [dict(x, amount=convert(float(x["amount"]), x.get("currency"), plan),
+                          before=convert(float(x["before"]), x.get("currency"), plan) if x.get("before") is not None else None)
+                     for x in details.get(k, [])] for k in ("have", "owe")}
+        if lists["have"] or lists["owe"]:
+            sums = {k: sum(x["amount"] for x in v) for k, v in lists.items()}
+            owe = lists["owe"]
+            known = owe and all(x["before"] is not None for x in owe)
+            add("stand", have=[{"name": x["name"], "amount": round(x["amount"])} for x in lists["have"]], have_total=round(sums["have"]),
+                owe=[{"name": x["name"], "amount": round(x["amount"])} for x in owe], owe_total=round(sums["owe"]),
+                owe_change=round(sums["owe"] - sum(x["before"] for x in owe)) if known else None)
+        # 12. moments the person picked
+        moments = sorted(details.get("moments", []), key=lambda m: m["date"])[:5]
+        if moments:
+            add("moments", moments=[{"date": pretty(day(m["date"])), "title": m["title"], "text": m.get("text", "")} for m in moments])
+
+    # 13. money personality, from what happens most often
+    often = collections.Counter(t["group"] for t in charges if t["group"] in TYPES)
+    persona = ("The Free Spirit", "No habit ran the show.")
+    if often:
+        first = often.most_common(1)[0][0]
+        persona = TYPES[first]
+        if first in ("eating out", "rides") and min(often["eating out"], often["rides"]) >= 0.1 * len(charges):
+            persona = ("The Backseat Gourmet", "If it moves, you ride in it. If it doesn't, you have it delivered.")
+    add("type", persona[0], text=persona[1], traits=[{"name": g, "times": n} for g, n in often.most_common(4)])
+
+    # 14. the end
+    recap = [{"name": "Purchases", "value": f"{len(charges):,}"}, {"name": "Favourite day", "value": WEEKDAYS[fav]}]
+    if top:
+        recap.append({"name": "Most visited", "value": top[0][2]})
+    recap.append({"name": "You are", "value": persona[0]})
+    more = {}
+    if not safe:
+        recap = [{"name": "Out", "value": "$" + money(spent)}] + ([{"name": "In", "value": "$" + money(income)}] if income > 0 else []) + recap
+        habit = max(HABITS, key=lambda g: group.get(g, 0))
+        saved = round(group.get(habit, 0) / 4)
+        target = plan.get("target_debt")
+        more["move"] = (f"A quarter less on {habit} would have kept ${money(saved)}" + (f" for {target}." if target else ".")) if saved >= 5 else "Keep doing what you're doing."
+    add("end", heads["end"].format(title=title), recap=recap, **more)
+
+    label = f"{start:%B} {start.day} to " + (f"{end.day}, {end.year}" if kind == "month" else f"{end:%B} {end.day}, {end.year}")
+    out = {"version": 1, "kind": kind, "title": title, "label": label, "partial": partial, "safe": safe,
+           "cards": [c for c in cards if c["type"] in SAFE_CARDS] if safe else cards}
+    if not safe:
+        out.update(currency=plan.get("currency", "USD"), spent=round(spent),
+                   to_fix={k: len(v) for k, v in tidy(span, plan)["fixes"].items()})
+    return out
+
+
 def page(report, template):
     if "__MOTH_DATA__" not in template:
         raise MothError("The template has no __MOTH_DATA__ marker.")
@@ -502,6 +764,7 @@ def main(argv=None):
     c = s.add_parser("budget"); c.add_argument("plan"); c.add_argument("totals"); c.add_argument("--months", type=float, default=1)
     c = s.add_parser("debt"); c.add_argument("plan"); c.add_argument("--pay", type=float)
     c = s.add_parser("week"); c.add_argument("plan"); c.add_argument("data"); c.add_argument("--out")
+    c = s.add_parser("wrapped"); c.add_argument("plan"); c.add_argument("details"); c.add_argument("txns", nargs="+"); c.add_argument("--out", required=True); c.add_argument("--safe-out")
     c = s.add_parser("page"); c.add_argument("report"); c.add_argument("template"); c.add_argument("--out", required=True)
     a = p.parse_args(argv)
     try:
@@ -515,8 +778,16 @@ def main(argv=None):
         elif a.cmd == "week":
             out = week(load(a.plan), load(a.data))
             if a.out:
-                with open(a.out, "w", encoding="utf-8") as f:
-                    json.dump(out, f, ensure_ascii=False, indent=1)
+                save(a.out, out)
+        elif a.cmd == "wrapped":
+            plan, details, txns = load(a.plan), load(a.details), join_pages(load(f) for f in a.txns)
+            full = wrapped(plan, details, txns)
+            save(a.out, full)
+            if a.safe_out:
+                save(a.safe_out, wrapped(plan, details, txns, safe=True))
+            # the full story is in the file; print only what a short message needs
+            out = {k: full[k] for k in ("title", "label", "partial", "currency", "spent", "to_fix")}
+            out.update(gaps=full["cards"][0]["gaps"], recap=full["cards"][-1]["recap"], move=full["cards"][-1]["move"])
         else:
             with open(a.template, encoding="utf-8") as f:
                 html = page(load(a.report), f.read())

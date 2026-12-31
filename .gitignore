@@ -7,3 +7,9 @@ private/
 /week*.json
 /report*.json
 /weekly.html
+/wrapped*.html
+/wrapped*.json
+/details*.json
+/full.json
+/safe.json
+/page*.json
