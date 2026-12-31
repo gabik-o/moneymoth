@@ -17,7 +17,7 @@ Wrong categories make every other number wrong, so this comes before any budget.
    python3 ${CLAUDE_SKILL_DIR}/scripts/moth.py tidy transactions.json plan.json
    ```
 
-4. **Show one list to approve**, grouped by fix with counts and totals. Put `possible_double`, `big_fee` and anything without a target category as questions, not fixes.
+4. **Show one list to approve**, grouped by fix with counts and totals. Put `maybe_own_money`, `possible_double`, `big_fee` and anything without a target category as questions, not fixes.
 5. **Ask once per new shop.** Show at most ten, largest first, each with your suggested category. Save the answers under `shops` in the plan.
 6. **Preview, then change.** Use the app's preview, check that its count equals yours, then apply. Keep every undo id and give the person the list.
 7. Save approved shops as rules in the app too, so new transactions arrive sorted. Ask before the first rule.

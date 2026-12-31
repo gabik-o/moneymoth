@@ -11,6 +11,7 @@ always gives the same answer.
   moth.py page   REPORT.json TEMPLATE.html --out PAGE.html
 """
 import argparse
+import calendar
 import collections
 import datetime as dt
 import json
@@ -100,6 +101,17 @@ def convert(amount, currency, plan):
     return amount * float(rate)
 
 
+def rate_of(d):
+    """A debt's yearly rate. Guessing 0 would hide a costly debt, so ask."""
+    if d.get("rate") is None:
+        raise MothError(f"{d['name']} needs an interest rate. It is on the statement.")
+    return float(d["rate"])
+
+
+def costly_debt(plan):
+    return any(rate_of(d) >= 10 for d in plan.get("debts", []) if float(d["balance"]) > 0)
+
+
 # --------------------------------------------------------------------- tidy
 def transactions(raw):
     """Accept a connector's answer ({'transactions': [...]}) or a plain list."""
@@ -117,41 +129,61 @@ def transactions(raw):
     return out
 
 
+TRANSFER_WORDS = ("transfer", "payment", "xfer", "tfr")
+
+
+def looks_moved(t, plan):
+    """Does this row itself say it is a transfer or card payment?"""
+    return bucket(t["category"], plan) in ("transfer", "card payment") or any(w in t["shop"].lower() for w in TRANSFER_WORDS)
+
+
 def tidy(txns, plan):
     """Find likely mistakes. Suggests only; nothing is changed here."""
     accounts = plan.get("accounts", {})
     skip = {a for a, v in accounts.items() if not v.get("count", True)}
     cards = {a for a, v in accounts.items() if v.get("job") == "card"}
     known = {k.lower(): v for k, v in plan.get("shops", {}).items()}
-    rows = [t for t in txns if t["account"] not in skip and not t["pending"]]
+    home = plan.get("currency", "USD")
+    rows = [dict(t, currency=t["currency"] or accounts.get(t["account"], {}).get("currency") or home)
+            for t in txns if t["account"] not in skip and not t["pending"]]
     found = collections.defaultdict(list)
     used = set()
+
+    def item(t, to, why):
+        return {"id": t["id"], "date": t["date"], "shop": t["shop"], "amount": t["amount"], "currency": t["currency"],
+                "from": t["category"], "to": to, "why": why}
 
     def flag(kind, t, to, why):
         if t["id"] not in used:
             used.add(t["id"])
-            found[kind].append({"id": t["id"], "date": t["date"], "shop": t["shop"], "amount": t["amount"],
-                                "from": t["category"], "to": to, "why": why})
+            found[kind].append(item(t, to, why))
 
-    # 1. money between the person's own accounts
+    # 1. money between the person's own accounts. The same amount twice is not proof:
+    # both rows must look like a transfer, otherwise it is only a question.
     by_size = collections.defaultdict(list)
     for t in rows:
-        by_size[round(abs(t["amount"]), 2)].append(t)
-    for group in by_size.values():
-        outs = [t for t in group if t["amount"] < 0]
-        ins = [t for t in group if t["amount"] > 0]
-        for o in outs:
-            for i in ins:
-                near = abs((day(o["date"]) - day(i["date"])).days) <= 3
-                if near and o["account"] != i["account"] and o["id"] not in used and i["id"] not in used:
-                    to = "Credit Card Payment" if i["account"] in cards else "Transfer"
-                    if o["amount"] == 0:
+        if t["amount"]:
+            by_size[(t["currency"], round(abs(t["amount"]), 2))].append(t)
+    asked = set()
+    for sure in (True, False):
+        for group in by_size.values():
+            for o in (t for t in group if t["amount"] < 0):
+                for i in (t for t in group if t["amount"] > 0):
+                    if {o["id"], i["id"]} & (used | asked) or o["account"] == i["account"]:
                         continue
-                    for t in (o, i):
-                        if bucket(t["category"], plan) not in ("transfer", "card payment"):
-                            flag("own_money", t, to, "Same amount left one of your accounts and reached another")
-                    used.update((o["id"], i["id"]))
-                    break
+                    if abs((day(o["date"]) - day(i["date"])).days) > 3:
+                        continue
+                    if sure and looks_moved(o, plan) and looks_moved(i, plan):
+                        to = "Credit Card Payment" if i["account"] in cards else "Transfer"
+                        for t in (o, i):
+                            if bucket(t["category"], plan) not in ("transfer", "card payment"):
+                                flag("own_money", t, to, "Same amount left one of your accounts and reached another")
+                        used.update((o["id"], i["id"]))
+                    elif not sure:
+                        # not added to used, so a clearer fix below can still apply
+                        asked.update((o["id"], i["id"]))
+                        why = f"The same amount arrived from {i['shop']} on {i['date']}. Did you move this between your own accounts?"
+                        found["maybe_own_money"].append(dict(item(o, None, why), pair=i["id"]))
 
     for t in rows:
         shop, cat = t["shop"].lower(), t["category"].lower()
@@ -185,8 +217,7 @@ def tidy(txns, plan):
     for t in rows:
         k = (t["account"], t["shop"].lower(), t["amount"], t["date"])
         if k in seen and t["amount"] < 0:
-            found["possible_double"].append({"id": t["id"], "date": t["date"], "shop": t["shop"], "amount": t["amount"],
-                                             "from": t["category"], "to": None, "why": "Same shop, day and amount twice"})
+            found["possible_double"].append(item(t, None, "Same shop, day and amount twice"))
         seen[k] = t
 
     # 8. shops to ask about once
@@ -195,7 +226,7 @@ def tidy(txns, plan):
         if t["amount"] < 0 and t["shop"].lower() not in known and bucket(t["category"], plan) not in MOVES:
             n = new[t["shop"]]
             n[0] += 1
-            n[1] += -t["amount"]
+            n[1] += convert(-t["amount"], t["currency"], plan)
             n[2][t["category"]] += 1
     shops = [{"shop": s, "times": n, "total": round(a, 2), "now": c.most_common(1)[0][0]} for s, (n, a, c) in new.items()]
     shops.sort(key=lambda x: -x["total"])
@@ -218,25 +249,26 @@ def budget(plan, totals, months=1):
     income = float(plan.get("income_month") or 0)
     if income <= 0:
         raise MothError("The plan needs income_month: a normal month's take-home pay.")
-    minimums = sum(float(d.get("min") or 0) for d in plan.get("debts", []) if float(d["balance"]) > 0 and not d.get("in_loans"))
+    minimums = sum(convert(float(d.get("min") or 0), d.get("currency"), plan) for d in plan.get("debts", []) if float(d["balance"]) > 0 and not d.get("in_loans"))
     needs = sum(g.get(b, 0) for b in FIXED) + g.get("groceries", 0) + g.get("gas and parking", 0) + minimums
     living = sum(g.get(b, 0) for b in LIVING)
     share = needs / income
     method = pick_method(share, plan)
-    commitments = sum(g.get(b, 0) for b in FIXED) + g.get("card interest", 0) + g.get("taxes", 0) + minimums
-    gap = income - commitments - living
+    commitments = sum(g.get(b, 0) for b in FIXED + COSTS) + minimums
+    one_offs = sum(g.get(b, 0) for b in ONE_OFF)
+    room = income - commitments - one_offs
     return {
         "currency": plan.get("currency", "USD"), "income": round(income), "commitments": round(commitments),
-        "living_now": round(living), "left_now": round(gap), "needs_share": round(share, 3), "method": method,
-        "weekly_now": round(living * 12 / 52), "weekly_max": round(max(0, income - commitments) * 12 / 52),
+        "one_offs": round(one_offs), "living_now": round(living), "left_now": round(room - living), "needs_share": round(share, 3), "method": method,
+        "weekly_now": round(living * 12 / 52), "weekly_max": round(max(0, room) * 12 / 52),
         "by_group": {k: round(v) for k, v in sorted(g.items(), key=lambda x: -x[1]) if k not in MOVES and round(v)},
-        "rung": rung(plan, income, commitments + living, needs),
+        "rung": rung(plan, income, commitments + one_offs + living, needs),
         "watch": [k for k, _ in sorted(((b, g.get(b, 0)) for b in LIVING if b not in ("other", "cash", "groceries")), key=lambda x: -x[1])[:3]],
     }
 
 
 def pick_method(share, plan):
-    costly = any(float(d["balance"]) > 0 and float(d.get("rate", 0)) >= 10 for d in plan.get("debts", []))
+    costly = costly_debt(plan)
     if plan.get("method"):
         return plan["method"]
     if plan.get("income_varies"):
@@ -254,7 +286,7 @@ def rung(plan, income, spending, essentials):
         return {"n": 1, "name": "Stop the slide", "why": "More goes out than comes in" if spending > income else "A bill has been missed"}
     if cash < essentials * 14 / 30.4:
         return {"n": 2, "name": "Small cushion", "why": "Under two weeks of essentials in cash"}
-    if any(float(d["balance"]) > 0 and float(d.get("rate", 0)) >= 10 for d in plan.get("debts", [])):
+    if costly_debt(plan):
         return {"n": 3, "name": "Clear costly debt", "why": "A debt charges 10% or more"}
     if cash < essentials * 3:
         return {"n": 4, "name": "Safety net", "why": "Under three months of essentials saved"}
@@ -296,8 +328,7 @@ def debt(plan, pay=None):
     if not debts:
         return {"debts": 0, "note": "Nothing owed"}
     for d in debts:
-        if d.get("rate") is None:
-            raise MothError(f"{d['name']} needs an interest rate. It is on the statement.")
+        d["rate"] = rate_of(d)
         d["balance"] = convert(float(d["balance"]), d.get("currency"), plan)
         d["min"] = convert(float(d.get("min") or 0), d.get("currency"), plan)
     floor = sum(d["min"] for d in debts)
@@ -321,9 +352,15 @@ def debt(plan, pay=None):
 
 
 # --------------------------------------------------------------------- week
+MONTHS = {"month": 1, "monthly": 1, "quarter": 3, "quarterly": 3, "3 months": 3, "year": 12, "yearly": 12, "annual": 12, "annually": 12}
+DAYS = {"week": 7, "weekly": 7, "2 weeks": 14, "biweekly": 14}
+
+
 def due_dates(item, start, end):
     """Every date a repeating bill lands between start and end, both included."""
-    d, every, out = day(item["next"]), item.get("every", "month"), []
+    d, every, out = day(item["next"]), str(item.get("every") or "month").strip().lower(), []
+    if every != "once" and every not in MONTHS and every not in DAYS:
+        raise MothError(f"{item.get('name', 'A bill')} repeats every '{item['every']}', which isn't known. Use week, 2 weeks, month, quarter, year or once.")
     until = day(item["until"]) if item.get("until") else None
     first = d.day
     guard = 0
@@ -331,16 +368,13 @@ def due_dates(item, start, end):
         guard += 1
         if d >= start and not (until and d > until):
             out.append(d)
-        if every == "week":
-            d += dt.timedelta(7)
-        elif every == "2 weeks":
-            d += dt.timedelta(14)
-        elif every == "once":
+        if every == "once":
             break
+        if every in DAYS:
+            d += dt.timedelta(DAYS[every])
         else:
-            y, m = d.year + d.month // 12, d.month % 12 + 1
-            last = (dt.date(y + m // 12, m % 12 + 1, 1) - dt.timedelta(1)).day
-            d = dt.date(y, m, min(first, last))
+            y, m = divmod(d.year * 12 + d.month - 1 + MONTHS[every], 12)
+            d = dt.date(y, m + 1, min(first, calendar.monthrange(y, m + 1)[1]))
     return out
 
 
@@ -362,7 +396,10 @@ def week(plan, data):
     history = sorted((h for h in data.get("history", []) if day(h["week_start"]) < start), key=lambda h: h["week_start"])[-4:]
     past = [group_totals(h["totals"], plan) for h in history]
     living = lambda g: round(sum(g.get(b, 0) for b in LIVING), 2)
-    spent, last = living(now), living(past[-1]) if past else None
+    spent = living(now)
+    # "last week" must be the week before. A run up to two days late still counts; older or overlapping weeks don't.
+    before = [g for h, g in zip(history, past) if 7 <= (start - day(h["week_start"])).days <= 9]
+    last = living(before[-1]) if before else None
 
     # what moved, against the person's own usual week
     usual = {b: sum(p.get(b, 0) for p in past) / len(past) for b in LIVING} if past else {}
@@ -402,7 +439,13 @@ def week(plan, data):
 
     over = spent - limit
     level = "over" if over > 0 else "near" if spent >= 0.9 * limit else "under"
-    if cash is not None and bills and cash - due < keep:
+    room = None if cash is None else cash - due - keep  # what is safe to take out of the account
+    tight = room is not None and room < 0
+    if tight and not bills:
+        concern = {"kind": "cushion", "title": f"${money(cash)} in your bills account", "text": f"You planned to keep ${money(keep)} there",
+                   "have": round(cash), "need": round(keep)}
+        move = {"title": f"Move ${money(-room)} in", "text": "That brings your cushion back."}
+    elif tight:
         short = round(due + keep - cash)
         concern = {"kind": "bills", "title": f"${money(due)} of bills by {pretty(day(bills[-1]['date']))}",
                    "text": f"${money(cash)} in the account they come from", "have": round(cash), "need": round(due + keep)}
@@ -418,11 +461,16 @@ def week(plan, data):
                     "text": f"You have ${money(cash)} there, so you're covered" if cash is not None else "Check the account they come from",
                     "have": round(due), "need": round(cash) if cash else round(due)} if bills else
                    {"kind": "clear", "title": "Nothing worrying", "text": "No large bills in the next ten days", "have": 1, "need": 1})
-        spare = max(0, limit - spent)
+        # only suggest sending money that is unspent, spare after bills and cushion, and based on complete data
+        spare = int(max(0, min(limit - spent, room))) if room is not None else 0
         target = plan.get("target_debt")
-        move = {"title": f"Send ${money(spare)} to {target}" if target and spare >= 10 else "Keep the same limit",
-                "text": "It is what you didn't spend this week." if target and spare >= 10 else "It is working."}
-    if event and event["urgent"] and concern["kind"] != "over" and not (cash is not None and cash - due < keep):
+        if stale:
+            move = {"title": "Keep the same limit", "text": "Some accounts are out of date, so hold any extra payment for now."}
+        elif target and spare >= 10:
+            move = {"title": f"Send ${money(spare)} to {target}", "text": "You didn't spend it, and your bills and cushion are covered."}
+        else:
+            move = {"title": "Keep the same limit", "text": "It is working."}
+    if event and event["urgent"] and concern["kind"] != "over" and not tight:
         s = event["next"][0]
         move = {"title": s["do"], "text": f"{'Was due' if s['late'] else 'By'} {s['by']}. It gets you ready for what's coming."}
     if stale:
