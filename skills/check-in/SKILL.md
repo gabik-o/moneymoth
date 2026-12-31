@@ -11,7 +11,7 @@ Five or six cards: the week against its limit, against last week, what moved, on
 
 1. Load the plan and the saved weeks. The report covers the last seven full days, ending yesterday.
 2. Fetch as little as possible. One call for category totals over those seven days, one for account sync status and balances. Skip accounts marked `"count": false`. For Monarch, read `references/monarch.md`.
-3. Write the week file in the shape shown in `references/plan.md`, using up to four saved weeks as `history`. The first time only, fetch those four weeks.
+3. Write the week file in the shape shown in `references/plan.md`, using up to four saved weeks as `history`. The first time only, fetch those four weeks. If the week just before this one isn't saved, fetch its totals too, or there is no "last week" to compare with.
 4. Run:
 
    ```

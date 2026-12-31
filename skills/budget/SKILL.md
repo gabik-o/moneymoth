@@ -17,7 +17,7 @@ description: Build or adjust a budget from real spending. Use when someone asks 
 
 4. Explain the result in this order: what is left after everything, the rung they are on, then the method. Read `references/framework.md` for what each rung and method means.
 5. Propose a **weekly limit** for day-to-day spending and **at most three watched groups**. Start from `weekly_now` and cut no more than about a quarter at a time, unless they ask for a sprint with an end date. A budget people can keep beats a perfect one.
-6. Check the lines add up: income minus commitments minus living equals what goes to the goal. Name anything irregular you left out, such as travel or gifts.
+6. Check the lines add up: income minus commitments minus one-offs minus living equals what goes to the goal. `one_offs` is the monthly average for things like travel, health and gifts, so say what is in it.
 7. After a yes, save it to the plan. Put it in the budgeting app only if they approve that too, one month at a time, then read it back and compare the totals.
 
 ## When income or country changes
