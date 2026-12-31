@@ -1,0 +1,10 @@
+{
+  "note": "Invented person, invented numbers.",
+  "period": "2026-12",
+  "name": "Sam",
+  "accounts": [{"name": "Everyday", "last_synced": "2026-12-31"}, {"name": "Maple Card", "last_synced": "2026-12-31"}],
+  "previous": {"totals": {"Rent": -1650, "Groceries": -410, "Restaurants & Bars": -330, "Coffee Shops": -30, "Taxi & Ride Shares": -60, "Gas": -90, "Phone": -65, "Auto Payment": -240, "Clothing": -40, "Card Interest": -47}},
+  "have": [{"name": "Everyday", "amount": 1900}],
+  "owe": [{"name": "Maple Card", "amount": 2400, "before": 2620}, {"name": "Store Card", "amount": 600, "before": 625}],
+  "moments": [{"date": "2026-12-22", "title": "The snow train", "text": "Two days off the grid."}]
+}

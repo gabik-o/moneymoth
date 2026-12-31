@@ -173,6 +173,128 @@ class Repeats(unittest.TestCase):
     def test_unknown_wording_stops(self):
         with self.assertRaisesRegex(moth.MothError, "Bill.*fortnight"): self.dates("fortnight")
 
+class ConnectorShape(unittest.TestCase):
+    row = txn("a", -5, "Cafe", "Coffee Shops", "a1")
+    def test_monarch_answer_is_unwrapped(self):
+        raw = {"result": json.dumps({"transactions": [self.row], "transaction_count": 1})}
+        self.assertEqual([t["shop"] for t in moth.transactions(raw)], ["Cafe"])
+    def test_pages_join_and_overlaps_drop(self):
+        pages = [{"transactions": [self.row, dict(self.row, id="b")], "transaction_count": 3}, {"transactions": [dict(self.row, id="b"), dict(self.row, id="c")], "transaction_count": 3}]
+        self.assertEqual([t["id"] for t in moth.join_pages(pages)], ["a", "b", "c"])
+    def test_missing_page_stops(self):
+        with self.assertRaisesRegex(moth.MothError, "1 of 158"): moth.join_pages([{"transactions": [self.row], "transaction_count": 158}])
+
+def december():
+    """Invented month. Living 40+30+20+10+60 = 160, travel 500, rent 1650, interest 25, pay 3000."""
+    rows = [("Noodle Bar", -40, "Restaurants & Bars", "2026-12-04"), ("Uber Eats", -30, "Restaurants & Bars", "2026-12-04"),
+            ("Noodle Bar", -20, "Restaurants & Bars", "2026-12-11"), ("Noodle Bar", -10, "Restaurants & Bars", "2026-12-18"),
+            ("Corner Grocer", -60, "Groceries", "2026-12-07"), ("Sky Air", -500, "Travel & Vacation", "2026-12-09"),
+            ("Landlord", -1650, "Rent", "2026-12-01"), ("Maple Bank", -25, "Card Interest", "2026-12-20"),
+            ("Quiet Clinic", -900, "Medical", "2026-12-15"), ("Employer", 3000, "Paychecks", "2026-12-15"),
+            ("Card payoff", -400, "Credit Card Payment", "2026-12-16"), ("Early", -999, "Shopping", "2026-11-30"), ("Late", -999, "Shopping", "2027-01-01")]
+    return [txn(str(n), a, s, c, "a1", d) for n, (s, a, c, d) in enumerate(rows)]
+
+class Wrapped(unittest.TestCase):
+    def make(self, period="2026-12", rows=None, plan=None, safe=False, **details):
+        return moth.wrapped(dict(ex("plan.json"), **(plan or {})), dict({"period": period}, **details), moth.transactions(rows or december()), safe)
+    def card(self, r, kind): return next((c for c in r["cards"] if c["type"] == kind), None)
+
+    def test_month(self):
+        r = self.make()
+        self.assertEqual((r["kind"], r["title"], r["label"], r["partial"]), ("month", "December 2026", "December 1 to 31, 2026", False))
+        self.assertEqual(r["spent"], 3235)  # 160 + 500 + 1650 + 25 + 900; card payment and other months left out
+    def test_year(self):
+        r = self.make("2026")
+        self.assertEqual((r["kind"], r["title"], r["label"]), ("year", "2026", "January 1 to December 31, 2026"))
+        self.assertEqual(r["spent"], 3235 + 999)
+    def test_unfinished_period(self):
+        r = self.make(through="2026-12-10")
+        self.assertEqual((r["label"], r["partial"], r["spent"]), ("December 1 to 10, 2026", True, 40 + 30 + 60 + 500 + 1650))
+    def test_bad_periods(self):
+        for bad in ("2026-13", "Dec 2026", "", None):
+            with self.assertRaises(moth.MothError): self.make(bad)
+        with self.assertRaises(moth.MothError): self.make(through="2027-01-05")
+        with self.assertRaisesRegex(moth.MothError, "No spending"): self.make("2025-03")
+    def test_refund_lowers_spending(self):
+        self.assertEqual(self.make(rows=december() + [txn("r", 15, "Noodle Bar", "Restaurants & Bars", "a1", "2026-12-28")])["spent"], 3220)
+    def test_uncounted_and_pending_left_out(self):
+        more = [txn("x", -70, "Shared", "Groceries", "a3", "2026-12-05"), txn("y", -70, "Later", "Groceries", "a1", "2026-12-05", pending=True)]
+        self.assertEqual(self.make(rows=december() + more)["spent"], 3235)
+    def test_foreign_money_is_converted(self):
+        self.assertEqual(self.make(rows=december() + [txn("u", -100, "Diner", "Shopping", "a1", "2026-12-05", currency="USD")], plan={"rates": {"USD": 1.4}})["spent"], 3375)
+
+    def test_top_shops(self):
+        c = self.card(self.make(), "shops")
+        self.assertEqual((c["shops"][0]["name"], c["shops"][0]["times"], c["shops"][0]["spent"]), ("Noodle Bar", 3, 70))
+        names = [x["name"] for x in c["shops"]]
+        for hidden in ("Quiet Clinic", "Landlord", "Maple Bank", "Employer"): self.assertNotIn(hidden, names)
+    def test_private_shops_never_named(self):
+        for safe in (False, True): self.assertNotIn("Noodle Bar", json.dumps(self.make(plan={"private_shops": ["noodle bar"]}, safe=safe)))
+    def test_health_shops_never_named(self): self.assertNotIn("Quiet Clinic", json.dumps(self.make()))
+    def test_biggest_day_skips_rent_and_health(self):
+        c = self.card(self.make(), "day"); self.assertEqual((c["date"], c["total"]), ("Wednesday, December 9", 500))
+    def test_favourite_day(self):
+        c = self.card(self.make(), "clock"); self.assertEqual((c["day"], c["grid"]), ("Friday", "month")); self.assertEqual(len(c["cells"]), 31)
+        c = self.card(self.make("2026"), "clock"); self.assertEqual((c["grid"], len(c["cells"]), len(c["cells"][0])), ("year", 12, 7))
+    def test_food_adds_to_100(self):
+        c = self.card(self.make(), "food"); self.assertEqual([(p["name"], p["share"]) for p in c["parts"]], [("Eating out", 44), ("Delivery", 19), ("Groceries", 37)])
+    def test_money_in_and_out(self):
+        c = self.card(self.make(), "flow"); self.assertEqual((c["in"], c["out"]), (3000, 3235)); self.assertIn("$235", c["head"])
+        self.assertEqual((sum(b["in"] for b in c["bars"]), sum(b["out"] for b in c["bars"])), (3000, 3235))
+        self.assertEqual(len(self.card(self.make("2026"), "flow")["bars"]), 12)
+    def test_against_the_period_before(self):
+        prev = {"totals": {"Restaurants & Bars": -300, "Groceries": -60, "Rent": -1650}}
+        c = self.card(self.make(previous=prev), "moves"); self.assertEqual((c["moves"][0]["name"], c["before"]), ("health", "November 2026"))
+        self.assertIsNone(self.card(self.make(), "moves"))
+        self.assertIsNone(self.card(self.make(previous=prev, through="2026-12-20"), "moves"))
+    def test_have_and_owe(self):
+        c = self.card(self.make(have=[{"name": "Everyday", "amount": 1900}], owe=[{"name": "Maple Card", "amount": 2400, "before": 2600}]), "stand")
+        self.assertEqual((c["have_total"], c["owe_total"], c["owe_change"]), (1900, 2400, -200)); self.assertIsNone(self.card(self.make(), "stand"))
+    def test_ends_with_one_move(self):
+        c = self.make()["cards"][-1]; self.assertEqual(c["type"], "end"); self.assertIn("$25", c["move"])  # a quarter of 100 eating out
+    def test_missing_data_is_said_first(self):
+        r = self.make("2026", accounts=[{"name": "Maple Card", "last_synced": "2026-12-20"}], gaps=["May is missing Maple Card"])
+        text = " ".join(r["cards"][0]["gaps"]); self.assertIn("Maple Card last updated Dec 20", text); self.assertIn("May is missing Maple Card", text); self.assertIn("No spending in January", text)
+        self.assertEqual(self.make()["cards"][0]["gaps"], [])
+    def test_untidy_data_is_counted(self):
+        self.assertEqual(self.make()["to_fix"], {})
+        self.assertEqual(self.make(rows=december() + [txn("z", -5, "Corner Grocer", "Shopping", "a1", "2026-12-05")])["to_fix"], {"known_shop": 1})
+    def test_own_words(self): self.assertEqual(self.card(self.make(lines={"shops": "They know you here"}), "shops")["head"], "They know you here")
+
+class ShareSafe(unittest.TestCase):
+    def make(self, period="2026-12", **more):
+        d = dict({"period": period, "have": [{"name": "Everyday", "amount": 1900}], "owe": [{"name": "Maple Card", "amount": 2400}], "previous": {"totals": {"Groceries": -61}},
+                  "gaps": ["Maple Card is missing May"], "moments": [{"date": "2026-12-09", "title": "Trip", "text": "$500 to Sky Air"}]}, **more)
+        return moth.wrapped(ex("plan.json"), d, moth.transactions(december()), True)
+    def test_only_safe_cards(self):
+        for p in ("2026-12", "2026"): self.assertEqual([c["type"] for c in self.make(p)["cards"]], ["cover", "count", "shops", "food", "clock", "type", "end"])
+    def test_no_money_anywhere(self):
+        def walk(v, path=""):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    self.assertNotIn(k, {"spent", "total", "in", "out", "amount", "have_total", "owe_total", "change", "currency", "limit", "to_fix", "move"}, path); walk(x, path + "/" + k)
+            elif isinstance(v, list): [walk(x, path) for x in v]
+            elif isinstance(v, str): self.assertNotIn("$", v, path)
+        for p in ("2026-12", "2026"): walk(self.make(p))
+    def test_account_names_stay_out(self):
+        text = json.dumps(self.make()); self.assertNotIn("Maple", text); self.assertNotIn("Everyday", text); self.assertIn("Some data is missing", text)
+    def test_own_words_with_numbers_are_dropped(self):
+        for bad in ("You spent $70 here", "Seventy dollars", "70 well spent"):
+            self.assertNotIn(bad, json.dumps(self.make(lines={"shops": bad})))
+        self.assertIn("They know you here", json.dumps(self.make(lines={"shops": "They know you here"})))
+
+class WrappedCommand(unittest.TestCase):
+    def test_month_from_files_to_pages(self):
+        import contextlib, io, tempfile
+        with tempfile.TemporaryDirectory() as d:
+            d = pathlib.Path(d); full, safe = d / "full.json", d / "safe.json"; said = io.StringIO()
+            with contextlib.redirect_stdout(said):
+                code = moth.main(["wrapped", str(ROOT / "examples/plan.json"), str(ROOT / "examples/wrapped.json"), str(ROOT / "examples/december.json"), "--out", str(full), "--safe-out", str(safe)])
+                self.assertEqual(code, 0, said.getvalue())
+                for f in (full, safe): self.assertEqual(moth.main(["page", str(f), str(ROOT / "shared/assets/wrapped.html"), "--out", str(f) + ".html"]), 0)
+            self.assertFalse(json.loads(full.read_text())["safe"]); self.assertTrue(json.loads(safe.read_text())["safe"])
+            self.assertNotIn("__MOTH_DATA__", pathlib.Path(str(safe) + ".html").read_text())
+
 class Repo(unittest.TestCase):
     def test_copies_match(self):
         for src in (ROOT / "shared").rglob("*"):

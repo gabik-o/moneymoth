@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Money wrapped</title>
+<meta name="claude:search" content="A month or year of personal money told as full-screen colour cards, swiped or tapped through like a story. Playful, bold type with a wallet and a moth.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Darker+Grotesque:wght@600;700;900&family=DM+Mono:wght@400;500&display=swap">
+<style>
+/* One loud colour pair per card, the same in light and dark. */
+:root{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:#ff5a36;color:#240a1f;font:600 20px/1.25 "Darker Grotesque",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;min-height:44px;touch-action:manipulation}
+:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+h1,h2,h3,p,ol,ul,dl,dd{margin:0;padding:0;list-style:none}
+h1,h2{font-weight:900;font-size:clamp(42px,12vw,60px);line-height:.88;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
+#top{position:fixed;z-index:5;inset:0 0 auto;padding:calc(10px + env(safe-area-inset-top,0px)) 20px 0;max-width:512px;margin:auto;color:var(--i);pointer-events:none}
+#segs{display:flex;gap:4px;height:4px}
+#segs i{flex:1;border-radius:2px;background:currentColor;opacity:.25}
+#segs i.d{opacity:1}
+#label{font-size:17px;margin-top:8px}
+#deck{height:calc(100% - 78px - env(safe-area-inset-bottom,0px));display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}
+#deck::-webkit-scrollbar{display:none}
+.pg{flex:0 0 100%;height:100%;overflow-y:auto;overflow-x:hidden;scroll-snap-align:start;scroll-snap-stop:always;background:var(--b);color:var(--i);scrollbar-width:none}
+.in{min-height:100%;max-width:480px;margin:auto;display:flex;flex-direction:column;gap:14px;padding:calc(64px + env(safe-area-inset-top,0px)) 22px 16px}
+.big{font-weight:900;font-size:clamp(84px,27vw,132px);line-height:.8;letter-spacing:-.04em;font-variant-numeric:tabular-nums;padding-bottom:18px}
+.big.long{font-size:clamp(60px,19vw,96px)}
+.push{margin-top:auto}
+.note{font-size:17px;line-height:1.2}
+.track{height:16px;background:var(--t);margin-top:3px;overflow:hidden}
+.track b{display:block;height:100%;width:0;background:var(--a);transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.on .track b{width:var(--w)}
+.line{display:flex;justify-content:space-between;gap:14px}
+.line span:last-child{white-space:nowrap}
+.gaps{border:2px solid currentColor;border-radius:14px;padding:10px 14px;font-size:18px}
+.box{background:var(--i);color:var(--b);padding:16px 18px;border-radius:6px}
+.box b,.rows b{font-weight:900;font-size:30px;line-height:1;display:block}
+.rows>li{padding:9px 0;border-top:2px solid var(--t)}
+.shop{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center}
+.shop small{font-size:17px;text-align:right;line-height:1.1}
+#one{width:100%;background:var(--a);color:#15155c;border-radius:6px;padding:18px 20px;text-align:left;min-height:124px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+#one strong{font-weight:900;font-size:42px;line-height:.9;overflow-wrap:anywhere}
+.food{display:flex;height:170px;gap:4px}
+.food div{flex:var(--f);min-width:84px;padding:12px;display:flex;flex-direction:column;justify-content:flex-end;font-size:19px;line-height:1.05}
+.food b{font-weight:900;font-size:clamp(34px,10vw,46px);line-height:.9}
+.receipt{background:#fff;color:#1d1d1d;font:400 15px/1.5 "DM Mono",ui-monospace,monospace;padding:22px 18px 30px;margin:auto 6px;transform:rotate(1.5deg);clip-path:polygon(0 0,100% 0,100% 97%,95% 100%,90% 97%,85% 100%,80% 97%,75% 100%,70% 97%,65% 100%,60% 97%,55% 100%,50% 97%,45% 100%,40% 97%,35% 100%,30% 97%,25% 100%,20% 97%,15% 100%,10% 97%,5% 100%,0 97%)}
+.receipt hr{border:0;border-top:2px dashed #767676;margin:12px 0}
+.receipt .sum{font-weight:500;font-size:21px}
+.grid{display:grid;gap:4px;text-align:center;align-items:center;font-size:16px}
+.grid.year{grid-template-columns:40px repeat(7,1fr)}
+.grid.month{grid-template-columns:repeat(7,1fr)}
+.cell{height:clamp(17px,3vh,28px);border-radius:4px;position:relative;background:var(--t);overflow:hidden}
+.month .cell{height:clamp(34px,6vh,48px)}
+.cell::before{content:"";position:absolute;inset:0;background:var(--a);opacity:var(--o)}
+.cell span{position:relative;line-height:clamp(34px,6vh,48px)}
+.cell.hot span{color:var(--b)}
+.bars{display:flex;gap:6px;height:210px}
+.bars div{flex:1;display:flex;flex-direction:column;text-align:center;font-size:15px;line-height:1.1}
+.bars em{flex:1;display:flex;align-items:flex-end;gap:2px}
+.bars i{flex:1;height:0;background:#fff;transition:height .8s}
+.bars i+i{background:#03211f}
+.on .bars i{height:var(--h)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.two dd,.sumup dd{font-weight:900;font-size:clamp(30px,9.5vw,40px);line-height:.95;overflow-wrap:anywhere}
+h3{font-weight:900;font-size:40px;line-height:.95;display:flex;justify-content:space-between;padding-bottom:8px}
+.sumup{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--i);border:2px solid var(--i)}
+.sumup div{background:var(--b);padding:12px}
+.sumup div:last-child:nth-child(odd){grid-column:1/-1}
+.sumup dt{font-size:18px}
+.sumup dd{font-size:28px}
+.art{display:block;width:100%;max-height:230px}
+.cover{padding-bottom:0}
+.cover h1{font-size:clamp(56px,17vw,88px);line-height:.8}
+.cover svg{display:block;width:calc(100% + 44px);margin:auto -22px 0;overflow:visible}
+.moth{animation:fly 5s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes fly{0%,100%{transform:rotate(-6deg)}50%{transform:translate(20px,-24px) rotate(10deg)}}
+#nav{position:fixed;z-index:5;inset:auto 0 0;max-width:512px;margin:auto;padding:14px 20px calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;align-items:center;color:var(--i)}
+#nav button{background:var(--i);color:var(--b);width:56px;height:50px;border-radius:25px;display:grid;place-items:center}
+#nav button:disabled{opacity:.25}
+#nav svg{width:22px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#again{font-weight:700;text-decoration:underline;text-underline-offset:4px;align-self:center}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header id="top"><div id="segs" aria-hidden="true"></div><p id="label"></p></header>
+<main id="deck" tabindex="0" aria-label="Money wrapped, swipe through cards"></main>
+<nav id="nav" aria-label="Cards"><button id="prev" aria-label="Previous card"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><span id="pos"></span><button id="next" aria-label="Next card"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></nav>
+<script type="application/json" id="data">__MOTH_DATA__</script>
+<script>
+(() => {
+const $ = id => document.getElementById(id), deck = $('deck'), r = JSON.parse($('data').textContent);
+const still = matchMedia('(prefers-reduced-motion:reduce)').matches;
+const usd = n => (n < 0 ? '-' : '') + '$' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : n.toLocaleString('en-US') + ' times';
+// Data always goes in as text, so a shop name can never become markup. Only the drawings below are markup.
+const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; for (const k of kids) if (k != null) n.append(k); return n; };
+const draw = svg => { const t = document.createElement('template'); t.innerHTML = svg; return t.content; };
+const line = (a, b, cls) => el('div', 'line' + (cls ? ' ' + cls : ''), el('span', '', a), el('span', '', b));
+const track = (part, whole) => { const t = el('div', 'track', el('b')); t.style.setProperty('--w', Math.max(2, Math.min(100, whole > 0 ? part / whole * 100 : 0)) + '%'); return t; };
+const pairs = (cls, list) => el('dl', cls, ...list.map(([k, v]) => el('div', '', el('dt', '', k), el('dd', '', v))));
+
+const WINGS = '<g class="moth"><path d="M196 44C160 2 128 22 140 50c8 18 40 16 56 4z" fill="#ffd02e"/><path d="M204 44C240 2 272 22 260 50c-8 18-40 16-56 4z" fill="#ffe27a"/><path d="M200 32c7 0 8 34 0 42-8-8-7-42 0-42z" fill="BODY"/><path d="M198 34c-4-10-10-14-16-14M202 34c4-10 10-14 16-14" fill="none" stroke="BODY" stroke-width="3" stroke-linecap="round"/></g>';
+const WALLET = '<svg viewBox="0 0 400 330" role="img" aria-label="An open wallet with a moth flying out"><path d="M150 170C120 120 210 110 190 60" fill="none" stroke="#240a1f" stroke-width="3" stroke-dasharray="2 10" stroke-linecap="round"/>' + WINGS.replaceAll('BODY', '#240a1f') + '<path d="M28 178Q30 158 52 156L346 140q24 0 26 24v60H28z" fill="#5e1b2c"/><path d="M52 176h300v60H52z" fill="#3a0d1d"/><path d="M92 186l70-10 6 50H98z" fill="#fff"/><path d="M104 196l46-6M106 206l34-4" stroke="#240a1f" stroke-width="3"/><path d="M16 206q0-14 16-13 168 12 336 0 16-1 16 13v130H16z" fill="#8c2a3c"/><path d="M16 206q0-14 16-13 168 12 336 0 16-1 16 13v8Q200 226 16 214z" fill="#b13f4e"/><path d="M30 226q170 12 340 0v110" fill="none" stroke="#f0a58f" stroke-width="2.5" stroke-dasharray="9 7"/><path d="M384 240h-74q-24 0-24 26t24 26h74z" fill="#5e1b2c"/><circle cx="314" cy="266" r="11" fill="#ffd02e"/><circle cx="311" cy="263" r="4" fill="#fff3b8"/></svg>';
+const STOVE = '<svg class="art" viewBox="50 30 220 144" aria-hidden="true"><path d="M60 40h200v130H60z" fill="#fff"/><path d="M60 40h200v26H60z" fill="#12351f"/><g fill="#c9f04d"><circle cx="86" cy="53" r="7"/><circle cx="110" cy="53" r="7"/><circle cx="210" cy="53" r="7"/><circle cx="234" cy="53" r="7"/></g><path d="M84 34h48v6H84zM188 34h48v6h-48z" fill="#12351f"/><path d="M80 84h160v70H80z" fill="#12351f"/><path d="M90 92h140v54H90z" fill="#2f5a3c"/></svg>';
+const CAR = '<svg class="art" viewBox="0 0 400 220" aria-hidden="true"><path d="M0 0h400v220H0z" fill="#2b0014"/><path d="M0 178h400v42H0z" fill="#4d0f2b"/><path d="M10 200h380" stroke="#ff6fa5" stroke-width="5" stroke-dasharray="34 22"/><path d="M176 40c-12-13 10-20 0-34M204 38c-12-13 10-20 0-34" fill="none" stroke="#ffd7e5" stroke-width="5" stroke-linecap="round"/><path d="M232 56L306 8M244 58l74-40" stroke="#ff5a36" stroke-width="5" stroke-linecap="round"/><ellipse cx="204" cy="58" rx="72" ry="13" fill="#ffe27a"/><path d="M130 58h148c0 28-26 44-74 44s-74-16-74-44z" fill="#fff"/><path d="M120 142q14-42 48-42h82q26 0 52 42z" fill="#e0401f"/><path d="M136 140q12-30 34-30h30v30zM210 110h36q18 0 38 30h-74z" fill="#9fdcff"/><path d="M66 178v-22q0-16 22-18l222-2q42 4 46 24v18z" fill="#ff5a36"/><path d="M340 146q12 4 15 14h-15z" fill="#ffd02e"/><g fill="#160009"><circle cx="124" cy="178" r="23"/><circle cx="294" cy="178" r="23"/></g><g fill="#ffd7e5"><circle cx="124" cy="178" r="10"/><circle cx="294" cy="178" r="10"/></g></svg>';
+const MOTH = '<svg class="art" viewBox="100 -20 200 130" aria-hidden="true">' + WINGS.replaceAll('BODY', '#2b0014') + '</svg>';
+
+// colours: background, ink, accent, track
+const LOOK = {
+  cover: ['#ff5a36', '#240a1f', '#ffd02e', '#c93a1c'], count: ['#ffd02e', '#2a1a00', '#ff5a36', '#e0b000'], shops: ['#2b2bf0', '#ffffff', '#ffd02e', '#6a6af7'],
+  cats: ['#ffb3d1', '#4a0628', '#c9103f', '#f08fb6'], food: ['#c9f04d', '#12351f', '#ff5a36', '#a8cc2f'], day: ['#ff8a1f', '#2b0f00', '#ffffff', '#d96f0c'],
+  clock: ['#123a6b', '#dff1ff', '#ffd02e', '#1f4d86'], flow: ['#16c2b0', '#03211f', '#ffffff', '#0fa394'], moves: ['#2b1160', '#ffffff', '#c9f04d', '#43277f'],
+  interest: ['#8e1230', '#ffe3dc', '#ff9d8a', '#ab3a53'], stand: ['#4a2418', '#ffdcbc', '#ffd02e', '#6d4434'], moments: ['#5cc4ff', '#06263f', '#ffd02e', '#34a3e2'],
+  type: ['#ff6fa5', '#2b0014', '#2b0014', '#e5558c'], end: ['#ff5a36', '#240a1f', '#ffd02e', '#c93a1c'],
+};
+const body = {
+  cover: c => [el('h1', '', c.head), el('p', '', c.text), c.gaps.length ? el('p', 'gaps', (c.gaps.length > 1 || !r.safe ? 'Some data may be missing: ' : '') + c.gaps.join('. ') + '.') : null, draw(WALLET)],
+  count: c => [el('h2', '', c.head), el('div', 'push', el('p', 'big', c.n.toLocaleString('en-US')), el('p', '', 'purchases, bills and charges. That\'s ' + c.per_day + ' a day.')),
+    el('p', 'box push', el('b', '', c.busiest.date), 'Your busiest day, with ' + c.busiest.n + (c.busiest.n === 1 ? ' charge.' : ' charges.'))],
+  shops: c => {
+    const [first, ...rest] = c.shops, one = el('button', 'push', el('strong', '', 'And at number one…'), el('span', '', 'Tap to see it')); one.id = 'one'; one.setAttribute('aria-live', 'polite');
+    one.onclick = () => one.replaceChildren(el('strong', '', first.name), el('span', '', cap(times(first.times)) + (first.spent == null ? '' : ', ' + usd(first.spent))));
+    return [el('h2', '', c.head), el('p', 'note', 'Ranked by number of visits'), el('ol', 'rows', ...rest.map((s, i) => el('li', 'shop', el('b', '', String(i + 2)), el('b', '', s.name), el('small', '', cap(times(s.times)), ...(s.spent == null ? [] : [el('br'), usd(s.spent)])))).reverse()), one];
+  },
+  cats: c => [el('h2', '', c.head), el('p', '', usd(c.total) + ' out the door'), el('ul', 'push', ...c.parts.map(p => el('li', '', line(cap(p.name), usd(p.amount)), track(p.amount, Math.max(...c.parts.map(x => x.amount)))))),
+    el('p', 'note', 'Leaves out card payments and moves between your own accounts.')],
+  food: c => {
+    const colour = { 'Eating out': ['#ff5a36', '#240a1f'], Delivery: ['#12351f', '#c9f04d'], Groceries: ['#ffffff', '#12351f'] }, bars = el('div', 'food push');
+    bars.append(...c.parts.map(p => { const d = el('div', '', el('b', '', p.share + '%'), p.name, p.amount == null ? null : el('span', '', usd(p.amount))); d.style.setProperty('--f', p.share); [d.style.background, d.style.color] = colour[p.name]; return d; }));
+    return [el('h2', '', c.head), draw(STOVE), bars, el('p', '', 'How your food money split.')];
+  },
+  day: c => { const p = el('p', '', c.date); p.style.textAlign = 'center'; return [el('h2', '', c.head), el('div', 'receipt', p, el('hr'), ...c.items.map(i => line(i.name, usd(i.amount))), el('hr'), line('Total', usd(c.total), 'sum')), el('p', '', 'Your biggest day of spending, not counting regular bills.')]; },
+  clock: c => {
+    const flat = c.cells.flat(), top = Math.max(...flat, 1), g = el('div', 'grid push ' + c.grid), names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const cell = (n, text) => { const d = el('div', 'cell', text ? el('span', '', text) : null), o = n ? .15 + .85 * n / top : 0; d.style.setProperty('--o', o.toFixed(2)); if (o > .5) d.classList.add('hot'); return d; };
+    g.setAttribute('role', 'img'); g.setAttribute('aria-label', c.day + ' has the most purchases, with ' + c.share + ' percent of them');
+    if (c.grid === 'year') g.append(el('span'), ...names.map(n => el('span', '', n)), ...c.cells.flatMap((row, m) => [el('span', '', new Date(2000, m, 1).toLocaleDateString('en-US', { month: 'short' })), ...row.map(n => cell(n))]));
+    else g.append(...names.map(n => el('span', '', n)), ...Array.from({ length: c.first }, () => el('span')), ...c.cells.map((n, i) => cell(n, String(i + 1))));
+    return [el('h2', '', c.head), g, el('p', '', c.share + '% of your purchases land on ' + c.day + 's.'), el('p', 'note', 'Brighter means more purchases. Some banks post weekend purchases later.')];
+  },
+  flow: c => {
+    const top = Math.max(...c.bars.flatMap(b => [b.in, b.out]), 1), bars = el('div', 'bars push');
+    bars.setAttribute('role', 'img'); bars.setAttribute('aria-label', 'Money in, white, and money out, dark. ' + c.bars.map(b => b.label + ': ' + usd(b.in) + ' in, ' + usd(b.out) + ' out').join('. '));
+    bars.append(...c.bars.map(b => { const i = el('i'), o = el('i'); i.style.setProperty('--h', Math.max(0, b.in / top * 100) + '%'); o.style.setProperty('--h', Math.max(0, b.out / top * 100) + '%'); return el('div', '', el('em', '', i, o), c.bars.length > 6 ? b.label[0] : b.label); }));
+    return [el('h2', '', c.head), pairs('two', [['Money in (white)', usd(c.in)], ['Money out (dark)', usd(c.out)]]), bars, el('p', 'note', r.kind === 'month' ? 'Each pair is a week, by date.' : 'Each pair is a month.')];
+  },
+  moves: c => { const top = Math.max(...c.moves.map(m => Math.abs(m.change))), d = c.now_total - c.was_total;
+    return [el('p', '', 'Against ' + c.before), el('h2', '', c.head), el('p', '', d === 0 ? 'The total was the same.' : usd(Math.abs(d)) + (d < 0 ? ' less' : ' more') + ' overall.'),
+      el('ul', 'rows push', ...c.moves.map(m => { const t = track(Math.abs(m.change), top); if (m.change > 0) t.firstChild.style.background = '#ff8fbb'; return el('li', '', line(cap(m.name), (m.change < 0 ? 'down ' : 'up ') + usd(Math.abs(m.change))), t, el('span', 'note', usd(m.was) + ' to ' + usd(m.now))); }))]; },
+  interest: c => [el('h2', '', c.head), el('div', 'push', el('p', 'big' + (usd(c.total).length > 5 ? ' long' : ''), usd(c.total)), el('p', '', 'went to card interest and fees.')),
+    el('ul', 'rows push', ...[['Card interest', c.interest], ['Fees', c.fees]].filter(x => x[1]).map(x => el('li', '', line(x[0], usd(x[1]))))), el('p', '', 'No joke here, just the number to beat next time.')],
+  stand: c => { const list = (t, total, rows) => rows.length ? el('div', 'push', el('h3', '', el('span', '', t), el('span', '', usd(total))), el('ul', 'rows', ...rows.map(x => el('li', '', line(x.name, usd(x.amount)))))) : null;
+    return [el('h2', '', c.head), list('Have', c.have_total, c.have), list('Owe', c.owe_total, c.owe), c.owe_change ? el('p', '', 'What you owe went ' + (c.owe_change < 0 ? 'down ' : 'up ') + usd(Math.abs(c.owe_change)) + '.') : null, el('p', 'note push', 'Only the accounts listed here, so not your full net worth.')]; },
+  moments: c => [el('h2', '', c.head), el('ol', 'rows push', ...c.moments.map(m => el('li', '', el('span', 'note', m.date), el('b', '', m.title), m.text)))],
+  type: c => { const top = Math.max(...c.traits.map(t => t.times), 1); return [el('p', '', 'Your money personality is'), el('h2', '', c.head), draw(c.head === 'The Backseat Gourmet' ? CAR : MOTH),
+    el('ul', 'push', ...c.traits.map(t => el('li', '', line(cap(t.name), cap(times(t.times))), track(t.times, top)))), el('p', '', c.text)]; },
+  end: c => { const b = el('button', '', 'Watch it again'); b.id = 'again'; b.onclick = () => go(0); const box = c.move ? el('p', 'box push', el('b', '', 'One thing to try'), c.move) : null;
+    return [el('h2', '', c.head), pairs('sumup push', c.recap.map(x => [x.name, cap(x.value)])), box, b]; },
+};
+
+let at = -1;
+const pages = r.cards.filter(c => body[c.type]).map(c => {
+  const p = el('section', 'pg', el('div', 'in' + (c.type === 'cover' ? ' cover' : ''), ...body[c.type](c))), look = LOOK[c.type];
+  ['--b', '--i', '--a', '--t'].forEach((k, n) => p.style.setProperty(k, look[n]));
+  p.dataset.b = look[0]; p.dataset.i = look[1]; p.dataset.foot = c.type === 'cover' ? '#8c2a3c' : look[0];
+  return p;
+});
+deck.replaceChildren(...pages);
+$('segs').replaceChildren(...pages.map(() => el('i')));
+$('label').textContent = r.label;
+document.title = r.title + ' money wrapped';
+function mark() {
+  const n = Math.max(0, Math.min(pages.length - 1, Math.round(deck.scrollLeft / (deck.clientWidth || 1))));
+  if (n === at) return;
+  at = n; pages.forEach((p, i) => p.classList.toggle('on', i === n));
+  const p = pages[n].dataset;
+  $('top').style.setProperty('--i', p.i); $('nav').style.setProperty('--b', p.b); $('nav').style.setProperty('--i', p.foot === p.b ? p.i : '#ffffff');
+  document.body.style.background = p.foot;
+  [...$('segs').children].forEach((s, i) => s.classList.toggle('d', i <= n));
+  $('pos').textContent = (n + 1) + ' of ' + pages.length; $('prev').disabled = !n; $('next').disabled = n === pages.length - 1;
+}
+function go(n) { deck.scrollTo({ left: Math.max(0, Math.min(pages.length - 1, n)) * deck.clientWidth, behavior: still ? 'auto' : 'smooth' }); }
+$('prev').onclick = () => go(at - 1); $('next').onclick = () => go(at + 1);
+deck.addEventListener('scroll', mark, { passive: true });
+deck.addEventListener('click', e => { if (!e.target.closest('button') && !String(getSelection())) go(at + (e.clientX < innerWidth * .3 ? -1 : 1)); });
+addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); go(at + d); } });
+new ResizeObserver(() => deck.scrollTo({ left: Math.max(0, at) * deck.clientWidth, behavior: 'instant' })).observe(deck);
+mark();
+})();
+</script>
+</body>
+</html>

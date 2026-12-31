@@ -6,7 +6,7 @@ Works in the US and Canada. Reading is the default; editing only works if the pe
 
 - **Week or month totals:** `GetCashFlow` with `group_by_entity: "category"` and `category_type: "expense"` for the exact dates. About 15 rows. Don't add `group_by_time`: Monarch weeks start on Monday, whatever dates you ask for.
 - **Status and balances:** `GetAccounts` gives balance, last sync and `needs_reconnect` together.
-- **Transactions:** only for tidying, and only the dates you need.
+- **Transactions:** only for tidying and wrapped, and only the dates you need. At most 100 come back at a time: keep the same dates and filters, and raise `offset` to `next_offset` until there is none. The script stops if a page is missing.
 - Leave out uncounted accounts with `exclude_accounts`, using the exact account name.
 
 ## Traps

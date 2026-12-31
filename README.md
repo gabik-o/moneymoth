@@ -11,6 +11,7 @@ A money coach for people who have struggled to budget. MoneyMoth works inside Cl
 - "How much can I spend a week?"
 - "Which card should I pay off first?"
 - "How did I do this week?"
+- "Make my December wrapped" or "Make my 2026 wrapped"
 - "I'm moving to the US in February. What changes?"
 
 ## What it does
@@ -22,6 +23,7 @@ A money coach for people who have struggled to budget. MoneyMoth works inside Cl
 | budget | A method that fits you, a weekly limit and up to three things to watch |
 | debt | A finish date, and one debt to focus on |
 | check-in | A weekly page: this week, last week, what moved, one concern, one move |
+| wrapped | A story of your month or year, plus a version with no amounts that is safe to share |
 
 ## What it will never do
 

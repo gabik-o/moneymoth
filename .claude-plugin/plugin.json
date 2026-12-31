@@ -1,8 +1,8 @@
 {
   "name": "moneymoth",
   "displayName": "MoneyMoth",
-  "version": "0.1.1",
-  "description": "A money coach for people who have struggled to budget. Cleans up categories, sets a budget that matches real life, plans debt payoff and sends a visual weekly report. Works with Monarch today, in the US and Canada. Never moves money.",
+  "version": "0.1.2",
+  "description": "A money coach for people who have struggled to budget. Cleans up categories, sets a budget that matches real life, plans debt payoff and sends a visual weekly report, plus a wrapped for your month or year. Works with Monarch today, in the US and Canada. Never moves money.",
   "author": { "name": "Gabriel Okoye", "url": "https://github.com/gabik-o" },
   "homepage": "https://github.com/gabik-o/moneymoth",
   "repository": "https://github.com/gabik-o/moneymoth",
